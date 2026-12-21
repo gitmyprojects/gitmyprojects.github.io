@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>Troubleshooting a Missing Vendor Invoice - Neil Javier</title>
+    <link rel="stylesheet" type="text/css" href="./css/main.css">
+</head>
+
+<body class="Background no-image-hover SP_Page">
+
+    <div class="Navbar">
+        <a href="index.html">Home</a>
+        <a class="active" href="projects.html">Power Platform &amp; Dynamics 365 Projects</a>
+    </div>
+
+    <div class="Project_Page">
+        <h1>Where Did the Invoice Go? Troubleshooting a Missing Vendor Invoice</h1>
+        <p class="SP_Lead">Dynamics 365 Finance &amp; Operations · Accounts payable · User support · SOX</p>
+        <div class="SP_Callout SP_Callout_FO">
+            <p class="SP_Callout_Label">Approach highlighted</p>
+            <p><strong>Check the likely causes in order, and prove the answer with the system's own records.</strong> "My invoice disappeared" almost never means data was lost. It means the invoice is somewhere the user isn't looking.</p>
+        </div>
+        <p>
+            <strong>Project Summary</strong><br>
+            A common support ticket: an AP clerk says, "I can't find vendor invoice 2042 from Fabrikam." I worked through that ticket in a Dynamics 365 Finance trial environment using Microsoft's Contoso demo data, checking each place an invoice can be, from most to least common, and recording each check as a reusable troubleshooting note. I came to F&amp;O from Business Central, so I compared each step with how it works there.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-env-details.webp" alt="Power Platform admin center details for the Lumen F&amp;O Trial environment: state Ready, type Trial subscription-based, security group SG-All-Employees; URLs and IDs blurred" width="641" height="484" loading="lazy">
+            <figcaption>The trial environment, created in the Power Platform admin center with the Finance template. URLs and IDs are blurred.</figcaption>
+        </figure>
+
+        <p>
+            <strong>The Checks, in Order</strong>
+        </p>
+        <div class="SP_Table_Wrap">
+            <table class="SP_Table SP_Table_FO">
+                <tr><th>#</th><th>Where the invoice could be</th><th>How to check</th><th>Business Central equivalent</th></tr>
+                <tr><td>1</td><td>In another company</td><td>The company picker in the top bar</td><td>Switching companies</td></tr>
+                <tr><td>2</td><td>Saved but not posted</td><td>Pending vendor invoices</td><td>Unposted purchase invoices</td></tr>
+                <tr><td>3</td><td>Already posted</td><td>Invoice journal for the vendor, then the voucher</td><td>Posted purchase invoices and G/L entries</td></tr>
+                <tr><td>4</td><td>On hold or waiting for approval</td><td>The On hold flag, workflow status, the invoice approval journal</td><td>Approval workflow on the purchase invoice</td></tr>
+                <tr><td>5</td><td>In an unposted invoice journal</td><td>Invoice journal list with Show set to Not posted</td><td>Purchase journal batches</td></tr>
+                <tr><td>6</td><td>Never entered</td><td>Ask the vendor and the clerk when and how it was sent</td><td>The same</td></tr>
+            </table>
+        </div>
+
+        <p>
+            <strong>1. Wrong Company</strong><br>
+            F&amp;O opens in each user's default company, not the last one they used. A new environment lands users in DAT, a nearly empty company, while their invoices belong to USMF. To the user, everything looks missing. The fix is to switch companies, then set the right default company in User options so it doesn't happen again.
+        </p>
+        <div class="SP_Figure_Pair">
+            <figure class="SP_Figure">
+                <img src="./media/images/fo/fo-company-picker.webp" alt="F&amp;O company picker open with DAT selected and Contoso demo companies listed" width="282" height="183" loading="lazy">
+                <figcaption>Signed in to DAT, the default company.</figcaption>
+            </figure>
+        </div>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-company-usmf.webp" alt="F&amp;O top bar with USMF Contoso Entertainment System USA selected in the company picker" width="1306" height="183" loading="lazy">
+            <figcaption>Switched to USMF, the US manufacturing demo company. The banner confirms which company you're in.</figcaption>
+        </figure>
+
+        <p>
+            <strong>2. Saved but Not Posted</strong><br>
+            An invoice that's saved but not posted sits in Pending vendor invoices and appears nowhere else: not in posted invoices, not in the vendor's transactions, not in the ledger. I entered invoice 2042 myself and left it unposted to reproduce this. The list can also show every company's pending invoices at once, which covers checks 1 and 2 together.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-pending-2042.webp" alt="Pending vendor invoices list showing invoice 2042 for Fabrikam Supplier, PO 00000041, last match status Passed" width="1008" height="266" loading="lazy">
+            <figcaption>Invoice 2042, saved but not posted, so it won't appear anywhere the clerk would look for a posted invoice.</figcaption>
+        </figure>
+
+        <p>
+            <strong>3. Already Posted</strong><br>
+            The posted invoice journal held thousands of rows, so I filtered by vendor first, not invoice number. Invoice numbers are the vendor's own numbers, and two vendors can both send an invoice 2042. Filtering by invoice number alone can point you to the wrong record.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-vendor-invoice-journal.webp" alt="Invoice journal for vendor US-104 Fabrikam Supplier listing six posted invoices with their vouchers, amounts and due dates" width="1053" height="318" loading="lazy">
+            <figcaption>Fabrikam Supplier's posted invoices. Two voucher number series (PIV and APIN) show two different ways the invoices were entered.</figcaption>
+        </figure>
+        <p>
+            The proof that an invoice posted is its voucher, the ledger entry it created. The two lines must balance: the expense is debited and accounts payable is credited.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-voucher.webp" alt="Voucher transactions with two lines: 618900 Miscellaneous Expense debit 4,695 and 200100 Accounts Payable Domestic credit 4,695" width="1300" height="218" loading="lazy">
+            <figcaption>A posted invoice's voucher. The account display value joins the main account and financial dimensions into one string, where Business Central shows dimensions in separate columns.</figcaption>
+        </figure>
+        <p>
+            Invoice history and matching details answers the next question, who entered it, and shows whether the posting job ran or failed.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-invoice-history.webp" alt="Invoice history and matching details for US-104 showing invoices with job status Executed, creation dates and the user who created each" width="907" height="523" loading="lazy">
+            <figcaption>Job status and Created by for each invoice. A failed posting job would show here with its error text.</figcaption>
+        </figure>
+
+        <p>
+            <strong>4 and 5. Approvals and Journals</strong><br>
+            Some invoices are entered through journals instead of the invoice form, and a journal can be saved but never posted. F&amp;O also has an invoice register process that Business Central doesn't: the bill is registered to a holding account right away, then moved to the real expense account once it's approved. If approval never happens, the invoice is on the ledger but not payable.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-invoice-approval-journal.webp" alt="Invoice approval journal list with Show set to All, showing two AP Invoice Approval batches, both posted" width="909" height="277" loading="lazy">
+            <figcaption>The invoice approval journal. Setting Show to Not posted lists anything still waiting.</figcaption>
+        </figure>
+
+        <p>
+            <strong>The SOX Angle</strong><br>
+            Working the ticket raised the controls questions an auditor would ask. When I added an invoice line by hand, the match still showed Passed, because the line wasn't linked to a PO line and so there was nothing to compare. "Passed" means no discrepancies were found, not that the invoice was verified. The company's line matching policy was set to Not required, so by default invoices weren't being compared with POs or receipts at all. Turning on three-way matching, and requiring approval for invoices with discrepancies, closes that gap. That's a configuration change, and it still needs a change request, an approver, and a test in a sandbox first.
+        </p>
+
+        <p>
+            <strong>Things I Watch For Now</strong>
+        </p>
+        <ul class="SP_List">
+            <li><strong>Two pages named "Invoice journal."</strong> One lists posted invoices, the other lists journal batches. The gray path under each search result tells them apart.</li>
+            <li><strong>Dates in UTC.</strong> A receipt posted at 7:46 PM Pacific was dated the next day, most likely because the user's time zone setting was still UTC.</li>
+            <li><strong>Selecting every PO.</strong> Creating an invoice from purchase orders includes every listed PO by default, so one click created a draft invoice for each of them.</li>
+        </ul>
+
+        <p>
+            <strong>Skills Demonstrated</strong><br>
+            Dynamics 365 F&amp;O navigation and legal entities, procure-to-pay, vendor invoice processing, vouchers and financial dimensions, invoice journals and approvals, three-way matching, SOX control analysis, structured troubleshooting, and translating Business Central experience to F&amp;O.
+        </p>
+        <p><strong>More Dynamics 365 Finance &amp; Operations work</strong></p>
+        <div class="SP_Nav SP_Nav_FO">
+            <a href="fo_InvoiceMatchAlerts.html">Invoice Match Alerts: Business Events to Teams</a>
+        </div>
+
+        <p><a href="projects.html">Back to Projects</a></p>
+
+    </div>
+
+</body>
+</html>

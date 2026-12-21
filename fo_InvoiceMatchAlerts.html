@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width">
+    <title>Invoice Match Alerts - Neil Javier</title>
+    <link rel="stylesheet" type="text/css" href="./css/main.css">
+</head>
+
+<body class="Background no-image-hover SP_Page">
+
+    <div class="Navbar">
+        <a href="index.html">Home</a>
+        <a class="active" href="projects.html">Power Platform &amp; Dynamics 365 Projects</a>
+    </div>
+
+    <div class="Project_Page">
+        <h1>Invoice Match Alerts: F&amp;O Business Events to Teams</h1>
+        <p class="SP_Lead">Dynamics 365 Finance &amp; Operations · Business events · Power Automate · Teams</p>
+        <div class="SP_Callout SP_Callout_FO">
+            <p class="SP_Callout_Label">Approach highlighted</p>
+            <p><strong>Test the real payload before writing the condition.</strong> The event's status values turned out to be different from what the F&amp;O screen shows. A condition written from the screen would have alerted on every invoice, or on none.</p>
+        </div>
+        <p>
+            <strong>Project Summary</strong><br>
+            An accounts payable manager wants her team told in Teams as soon as a purchase order invoice fails matching, meaning the price or quantity billed doesn't match the PO or what was received. Today nobody notices for days. This flow listens for an F&amp;O business event (a message F&amp;O sends out when something happens) and posts one alert per failed match, with nothing sent for passing matches or routine edits.
+        </p>
+
+        <p>
+            <strong>Choosing the Integration Pattern</strong><br>
+            F&amp;O isn't built on Dataverse, so the first question is how Power Platform finds out something happened inside F&amp;O at all. I compared three options before building anything.
+        </p>
+        <div class="SP_Table_Wrap">
+            <table class="SP_Table SP_Table_FO">
+                <tr><th>Option</th><th>How it works</th><th>Verdict</th></tr>
+                <tr><td>Scheduled flow</td><td>Polls a data entity every 15 minutes for failed matches</td><td>Ruled out: the Vendor invoice header entity has no match status field</td></tr>
+                <tr><td>Virtual entity</td><td>Shows F&amp;O invoices as a Dataverse table, read live</td><td>Ruled out: the data stays in F&amp;O, so Dataverse triggers never fire when it changes</td></tr>
+                <tr><td>Business event</td><td>F&amp;O pushes an event to the flow when the match runs</td><td>Chosen: a standard event, <em>Vendor invoice matched</em>, already exists and its payload includes the match result</td></tr>
+            </table>
+        </div>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-data-entity.webp" alt="Data entities list in F&amp;O showing Vendor invoice header with its staging table, target entity VendorInvoiceHeaderEntity and change tracking set to None" width="1295" height="223" loading="lazy">
+            <figcaption>Checking what F&amp;O already offers. The data entity (the object integrations read through) has no match status field, which ruled out polling without a developer extending it.</figcaption>
+        </figure>
+
+        <p>
+            <strong>Building the Flow</strong><br>
+            The flow lives in a solution, so it can be exported and moved between environments. It uses the Fin &amp; Ops Apps connector's <em>When a Business Event occurs</em> trigger, filtered to the USMF legal entity.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-trigger.webp" alt="When a Business Event occurs trigger with Category Accounts payable, Business event Vendor invoice matched and Legal entity USMF; the instance URL is blurred" width="462" height="165" loading="lazy">
+            <figcaption>The trigger. The F&amp;O instance URL is blurred.</figcaption>
+        </figure>
+        <p>
+            Saving the flow registers it inside F&amp;O as an endpoint and activates the event. I first set the trigger's Instance to an environment variable so the solution could move between environments. The designer accepted it and the flow saved without errors, but F&amp;O's Endpoints tab stayed empty: the subscription had failed silently. Picking the instance directly fixed it, so moving this solution means re-pointing the trigger by hand, and that goes in the deployment notes.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-endpoints.webp" alt="F&amp;O Business events Endpoints tab listing a Microsoft Power Automate endpoint with Vendor invoice matched as its active business event; the endpoint ID and URL are blurred" width="1306" height="275" loading="lazy">
+            <figcaption>The F&amp;O side of the integration. The endpoint ID and callback URL are blurred, because anyone with that URL could send the flow fake events.</figcaption>
+        </figure>
+
+        <p>
+            <strong>What the Payload Actually Says</strong><br>
+            Before writing the condition, I ran each case on a test invoice and read the real payload. None of the event's values match the words on the invoice screen.
+        </p>
+        <div class="SP_Table_Wrap">
+            <table class="SP_Table SP_Table_FO">
+                <tr><th>What happened on the invoice</th><th>Screen shows</th><th>Event sends</th></tr>
+                <tr><td>A line was edited and saved, resetting the match</td><td>Not performed</td><td>Unknown</td></tr>
+                <tr><td>Match ran and the price didn't match the PO</td><td>Failed</td><td>Warning</td></tr>
+                <tr><td>Match ran and everything matched</td><td>Passed</td><td>OK</td></tr>
+            </table>
+        </div>
+        <pre class="SP_Code"><code>{
+  "BusinessEventId": "VendorInvoiceMatchedBusinessEvent",
+  "LegalEntity": "usmf",
+  "InvoiceAccount": "US-105",
+  "InvoiceId": "TEST-049",
+  "PurchaseOrderId": "00000049",
+  "InvoiceAmountInAccountingCurrency": 1146,
+  "InvoiceMatchedStatus": "Warning",
+  "EventTimeIso8601": "2026-12-21T17:13:35Z",
+  "InitiatingUserAADObjectId": "(removed)"
+}</code></pre>
+        <p>
+            Testing also showed the event fires twice for every correction: once when a saved edit resets the match (Unknown), and again when the match runs. A condition of "is not equal to Passed" would have alerted on every invoice, because the event never sends "Passed" at all.
+        </p>
+
+        <p>
+            <strong>Alerting Only on Failures</strong><br>
+            The filter sits on the trigger itself, as a trigger condition. Events that don't meet it never start a run, so they don't count against flow limits or fill run history. The same check stays inside the flow as a safety net.
+        </p>
+        <pre class="SP_Code"><code>// Trigger condition: skip passing matches and status resets
+@and(not(equals(triggerBody()?['InvoiceMatchedStatus'], 'OK')),
+     not(equals(triggerBody()?['InvoiceMatchedStatus'], 'Unknown')))
+
+// Excluding known non-failures, instead of matching "Warning" only,
+// means a new failure value from Microsoft still raises an alert.
+
+// Amount formatted for the Teams message
+formatNumber(body('Parse_JSON')?['InvoiceAmountInAccountingCurrency'], 'C2')</code></pre>
+
+        <p>
+            <strong>Testing</strong><br>
+            To test it, I received a purchase order, invoiced it from the product receipt, raised one line's price, and turned on three-way matching so F&amp;O compares the invoice with both the PO and the receipt.
+        </p>
+        <figure class="SP_Figure">
+            <img src="./media/images/fo/fo-match-failed.webp" alt="Vendor invoice TEST-049 for Datum Receivers with Match status Failed; line 1 shows Price match Failed while receipt quantity matches passed" width="1117" height="330" loading="lazy">
+            <figcaption>The test invoice. Line 1's price no longer matches the PO, so the match fails.</figcaption>
+        </figure>
+        <div class="SP_Figure_Pair">
+            <figure class="SP_Figure">
+                <img src="./media/images/fo/fo-teams-alert.webp" alt="Teams message from Workflows: Invoice match issue (Warning), invoice TEST-049, vendor US-105, PO 00000049, amount $1,146.00" width="451" height="252" loading="lazy">
+                <figcaption>The alert AP receives. All values come from the event.</figcaption>
+            </figure>
+        </div>
+        <div class="SP_Table_Wrap">
+            <table class="SP_Table SP_Table_FO">
+                <tr><th>Test</th><th>Event value</th><th>Result</th></tr>
+                <tr><td>Edit a line and save</td><td>Unknown</td><td>No run, no message</td></tr>
+                <tr><td>Run the match with a price discrepancy</td><td>Warning</td><td>One run, one Teams message</td></tr>
+                <tr><td>Fix the price and run the match</td><td>OK</td><td>No run, no message</td></tr>
+            </table>
+        </div>
+        <p>
+            Alerts arrived anywhere from about a minute to several minutes after the match, because F&amp;O sends business events through a background batch job. The documentation says "within a few minutes," not "instantly." A <em>Failed</em> event value and other legal entities weren't tested.
+        </p>
+
+        <p>
+            <strong>How It Could Break</strong><br>
+            Each of these stops alerts without any error, so they belong in the runbook:
+        </p>
+        <ul class="SP_List">
+            <li><strong>An F&amp;O admin deletes the endpoint or deactivates the event</strong>, because its name is just a GUID. Turning the flow off and on registers it again.</li>
+            <li><strong>Someone sets the line matching policy back to Not required.</strong> Every match then passes, so nothing is ever sent. That parameter change should go through change control with this flow listed as a dependency.</li>
+            <li><strong>A broken trigger condition</strong> looks exactly like a missing endpoint: no runs at all. Removing the condition temporarily shows which one it is.</li>
+        </ul>
+
+        <p>
+            <strong>Power Automate or Azure?</strong><br>
+            At a few hundred invoices a day, with the filter on the trigger, Power Automate is the right tool for a business-facing alert. If the same event had to feed other systems, or losing an event wasn't acceptable, I'd send it from F&amp;O to Azure Service Bus instead, which holds events until they're processed, and handle them with a Logic App or an Azure Function.
+        </p>
+
+        <p>
+            <strong>What I'd Change in Production</strong><br>
+            The flow would run under a service account through the solution's connection references, and post to the AP team's Teams channel instead of one person's chat. The trigger would listen to every legal entity AP supports, with the company added to the message.
+        </p>
+
+        <p>
+            <strong>Skills Demonstrated</strong><br>
+            Dynamics 365 F&amp;O business events and data entities, integration pattern selection, Power Automate solutions and trigger conditions, workflow expressions, three-way invoice matching, testing against real payloads, and documenting silent failure modes.
+        </p>
+        <p><strong>More Dynamics 365 Finance &amp; Operations work</strong></p>
+        <div class="SP_Nav SP_Nav_FO">
+            <a href="fo_MissingInvoiceTroubleshooting.html">Troubleshooting a Missing Vendor Invoice</a>
+        </div>
+
+        <p><a href="projects.html">Back to Projects</a></p>
+
+    </div>
+
+</body>
+</html>
