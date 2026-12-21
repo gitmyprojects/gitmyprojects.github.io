@@ -1212,3 +1212,41 @@ button:hover, .form-container .btn:hover {
 .SP_Callout_Copilot .SP_Callout_Label {
     color: #4A3AAE;
 }
+
+/***** DYNAMICS 365 FINANCE & OPERATIONS PAGES *****/
+
+.chip-fo { background-color: #6848A0; }
+
+.fo-link {
+    background-color: #6848A0;
+}
+
+.fo-link:hover {
+    background-color: #553A88;
+}
+
+.FO_Section {
+    border-left-color: #6848A0;
+    background-color: #f6f2fb;
+}
+
+.SP_Callout_FO {
+    border-left-color: #6848A0;
+    background-color: #f4effb;
+}
+
+.SP_Callout_FO .SP_Callout_Label {
+    color: #553A88;
+}
+
+.SP_Nav_FO a {
+    background-color: #6848A0;
+}
+
+.SP_Nav_FO a:hover {
+    background-color: #553A88;
+}
+
+.SP_Table_FO th {
+    background-color: #3E2A66;
+}
